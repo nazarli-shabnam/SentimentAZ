@@ -82,6 +82,9 @@ All figures are saved under `charts/`:
 - `confusion_matrix_model3.png` — Model 3 confusion matrix (non-neutral only)
 - `model_comparison.png` — Accuracy, Precision, Recall, F1 for all three models
 - `error_analysis.png` — Error rate by comment length for all three models
+- `calibration.png` — Reliability diagram and confidence histogram (Model 1)
+- `scan_result.png` — Sentiment breakdown of a scanned URL
+- `report.html` — Standalone HTML report with all charts embedded
 
 Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are labeled **Uncertain**. Counts are reported in the comparison section.
 
@@ -90,11 +93,12 @@ Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are la
 ## 📁 Repository Structure
 
 ```
-├── azerbaijani_sentiment_analysis.ipynb   # Main Colab notebook (run this)
-├── sentiment_scanner.ipynb                 # Optional: scan URLs, run Model 1 on scraped text
-├── README.md                               # This file
-├── LICENSE                                 # MIT
-└── charts/                                 # Generated charts (and e.g. scan_results.csv)
+├── azerbaijani_sentiment_analysis.ipynb            # Main Colab notebook (run this)
+├── SentimentLabeledCommentsTwoDomainsMerged.xlsx    # Dataset (~55k labeled comments)
+├── README.md                                        # This file
+├── LICENSE                                          # MIT
+├── .gitignore                                       # Ignores generated outputs
+└── charts/                                          # Generated outputs (gitignored)
     ├── label_distribution.png
     ├── length_analysis.png
     ├── wordclouds.png
@@ -104,7 +108,11 @@ Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are la
     ├── confusion_matrix_model2.png
     ├── confusion_matrix_model3.png
     ├── model_comparison.png
-    └── error_analysis.png
+    ├── error_analysis.png
+    ├── calibration.png
+    ├── scan_result.png
+    ├── scan_results.csv
+    └── report.html
 ```
 
 ---
@@ -115,8 +123,10 @@ Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are la
 2. **Runtime → Change runtime type → T4 GPU** (needed for Models 2 and 3).
 3. Run all cells from top to bottom.
 4. When prompted, upload `SentimentLabeledCommentsTwoDomainsMerged.xlsx` (or, outside Colab, enter the file path when asked).
-5. Optional: after training, the notebook can save Model 1 (TF-IDF + LR) to Google Drive for use in `sentiment_scanner.ipynb`.
-6. Charts are written to `charts/` and can be downloaded from the last cell (in Colab).
+5. Optional: after training, the notebook can save Model 1 to Google Drive.
+6. Charts are written to `charts/` and can be downloaded at the end.
+7. Section 13 launches a **Gradio web UI** with a shareable public link.
+8. Section 14 exports a standalone **HTML report** with all charts embedded.
 
 ---
 
@@ -127,8 +137,8 @@ Installed in the first cell of the notebook:
 - pandas, numpy, openpyxl  
 - scikit-learn, matplotlib, seaborn, wordcloud  
 - transformers, torch  
-
-Optional (for scanner): requests, beautifulsoup4, langdetect.
+- requests, beautifulsoup4 (URL scanner)
+- gradio (interactive demo)
 
 ---
 
@@ -144,12 +154,10 @@ Optional (for scanner): requests, beautifulsoup4, langdetect.
 
 ## 🔮 Future Work
 
-Short list for improvements:
-
-- Fine-tune the transformer (or XLM-RoBERTa) on this dataset to reduce domain mismatch.
-- Add a dedicated neutral class or improve uncertainty calibration.
-- Merge the URL scanner into the main notebook; add Gradio/Streamlit for demos.
-- Expand Azerbaijani preprocessing (e.g. better stemming, transliteration).
+- Fine-tune the transformer (or XLM-RoBERTa) directly on this dataset to reduce domain mismatch.
+- Add a dedicated neutral class with labeled data.
+- Expand Azerbaijani preprocessing (better stemming, transliteration for Cyrillic).
+- Real-time social media monitoring and brand sentiment tracking.
 
 ---
 
@@ -164,4 +172,4 @@ Short list for improvements:
 
 ## 📄 License
 
-Educational use. Dataset under its original [MIT License](https://github.com/evrenaykac/SentimentLabeledComments/blob/main/LICENSE).
+This project is licensed under the [MIT License](./LICENSE). The dataset is under its original [MIT License](https://github.com/evrenaykac/SentimentLabeledComments/blob/main/LICENSE).

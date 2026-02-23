@@ -1,0 +1,19 @@
+# Generated charts and outputs
+charts/
+
+# Saved models
+models/
+*.joblib
+
+# Dataset (large binary — download from source repo instead)
+*.xlsx
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Internal docs (not for commit)
+

@@ -8,9 +8,9 @@
 
 ## 📌 Project Overview
 
-Azerbaijani is a **low-resource language** — meaning there are very few AI tools, datasets, or pre-trained models available for it compared to English or French. This project addresses that gap by building and comparing two sentiment analysis models trained on a large dataset of real Azerbaijani comments.
+Azerbaijani is a **low-resource language** — meaning there are very few AI tools, datasets, or pre-trained models available for it compared to English or French. This project addresses that gap by building and comparing **three** sentiment analysis models trained (or evaluated) on a large dataset of real Azerbaijani comments.
 
-Given a comment in Azerbaijani, the model predicts whether it expresses a **positive** or **negative** sentiment.
+Given a comment in Azerbaijani, the models predict whether it expresses **positive** or **negative** sentiment. We also report **uncertain** predictions when model confidence is below a threshold.
 
 **Example:**
 | Comment | Prediction |
@@ -23,44 +23,67 @@ Given a comment in Azerbaijani, the model predicts whether it expresses a **posi
 ## 📊 Dataset
 
 - **Source:** [`evrenaykac/SentimentLabeledComments`](https://github.com/evrenaykac/SentimentLabeledComments)
-- **Size:** 55,673 labeled Azerbaijani comments
+- **File:** `SentimentLabeledCommentsTwoDomainsMerged.xlsx`
+- **Size:** ~55,673 labeled Azerbaijani comments (after cleaning, slightly fewer)
 - **Domains:** Social media + e-commerce (two real-world domains)
 - **Labels:** Binary — Positive (1) / Negative (0)
 - **Label split:** ~59% positive, ~41% negative
+- **Split:** 80% train / 20% test, stratified
+
+---
+
+## 🧹 Preprocessing
+
+- **Text cleaning:** Remove URLs, punctuation, emojis, numbers; lowercase; normalize whitespace.
+- **Azerbaijani suffix stripping:** Light stemming via regex (stems ≥3 chars) for suffixes like `-lar`, `-lər`, `-dan`, `-dən`, `-dır`, `-dir`, `-nın`, `-nin`, `-ın`, `-in`, `-da`, `-də`.
+- **Azerbaijani stopwords:** ~65 common words (conjunctions, pronouns, etc.) passed to TF-IDF. Negation words like *deyil*, *yox*, *xeyr* are **not** removed so sentiment is preserved.
+- **Filtering:** Comments with ≤3 characters after cleaning are dropped.
 
 ---
 
 ## 🤖 Models
 
-We trained and compared two approaches:
+We train or load **three** models and compare them on the **full test set**.
 
 ### Model 1 — TF-IDF + Logistic Regression (Baseline)
-A classical NLP pipeline. Comments are converted to numerical vectors using TF-IDF (Term Frequency–Inverse Document Frequency), then a Logistic Regression classifier is trained on those vectors.
+Classical NLP pipeline: TF-IDF vectorization (20k features, unigrams + bigrams, min_df=2, Azerbaijani stopwords) → Logistic Regression (balanced class weights, max_iter=1000).
 
-- **Accuracy: 79.50%** | **F1-Score: 79.60%**
-- Training time: < 10 seconds (no GPU needed)
-- Fully interpretable — you can see exactly which words drive each prediction
+- **Accuracy / F1:** Reported per run; typically ~79–80% on test set.
+- **5-fold stratified cross-validation:** Mean accuracy ± std and 95% CI are reported; avoids overfitting to a single split.
+- **Training time:** < 10 seconds (no GPU).
+- **Interpretable:** Top positive/negative words and confusion matrix are shown.
 
 ### Model 2 — Azerbaijani Transformer (`LocalDoc/sentiment_analysis_azerbaijani`)
-A pre-trained transformer model fine-tuned specifically for the Azerbaijani language, run via HuggingFace Transformers.
+Pre-trained transformer fine-tuned for Azerbaijani sentiment, via HuggingFace `text-classification` pipeline (max_length=512, truncation=True).
 
-- **Accuracy: 54.15%** | **F1-Score: 44.85%**
-- Requires GPU for reasonable inference speed
-- Underperformed due to **domain mismatch** (see Key Findings)
+- **Accuracy / F1:** Varies; often lower than Model 1 due to **domain mismatch** (formal pre-training vs informal comments).
+- **Evaluation:** Full test set in batches (e.g. batch_size=64).
+- **Runtime:** GPU (e.g. T4) recommended; ~5–10 min for full test set.
+
+### Model 3 — XLM-RoBERTa Multilingual (`cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual`)
+Multilingual sentiment model (Positive / Negative / Neutral). Used for binary comparison by **excluding** neutral predictions from accuracy (neutral count reported separately).
+
+- **Accuracy / F1:** On non-neutral test samples only.
+- **Runtime:** GPU recommended; similar to Model 2.
 
 ---
 
-## 🔍 Key Findings
+## 📈 Outputs & Charts
 
-1. **The simpler model won.** TF-IDF + Logistic Regression outperformed the transformer by +25.35% accuracy. This challenges the common assumption that larger, more complex models always perform better.
+All figures are saved under `charts/`:
 
-2. **Domain mismatch is a real problem.** The transformer model was pre-trained on formal Azerbaijani text. Our dataset is informal social media and e-commerce comments — full of slang, typos, and colloquial expressions. This mismatch explains the performance gap.
+- `label_distribution.png` — Bar + pie of positive/negative counts
+- `length_analysis.png` — Comment length and word count by sentiment
+- `wordclouds.png` — Most frequent words per sentiment
+- `confusion_matrix_model1.png` — Model 1 confusion matrix
+- `top_words_model1.png` — Top 15 words for positive/negative (Model 1)
+- `cross_validation.png` — 5-fold CV accuracy per fold
+- `confusion_matrix_model2.png` — Model 2 confusion matrix
+- `confusion_matrix_model3.png` — Model 3 confusion matrix (non-neutral only)
+- `model_comparison.png` — Accuracy, Precision, Recall, F1 for all three models
+- `error_analysis.png` — Error rate by comment length for all three models
 
-3. **Short comments are harder to classify.** Comments under 30 characters have noticeably higher error rates for both models — there simply isn't enough context for the model to make a confident prediction.
-
-4. **Sarcasm and mixed-sentiment text remain unsolved.** Both models struggle when a comment contains both positive and negative elements, or when the sentiment is implied rather than explicit.
-
-5. **Azerbaijani NLP is under-researched.** The scarcity of domain-adapted pre-trained models for Azerbaijani is a bottleneck for all downstream tasks. This project contributes a reproducible evaluation pipeline for future work.
+Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are labeled **Uncertain**. Counts are reported in the comparison section.
 
 ---
 
@@ -68,66 +91,65 @@ A pre-trained transformer model fine-tuned specifically for the Azerbaijani lang
 
 ```
 ├── azerbaijani_sentiment_analysis.ipynb   # Main Colab notebook (run this)
-├── README.md                              # This file
-└── charts/                                # Output visualisations
-    ├── label_distribution.png 
-    ├── length_analysis.png 
-    ├── wordclouds.png 
-    ├── confusion_matrix_model1.png 
-    ├── confusion_matrix_model2.png 
-    ├── top_words_model1.png 
+├── sentiment_scanner.ipynb                 # Optional: scan URLs, run Model 1 on scraped text
+├── README.md                               # This file
+├── LICENSE                                 # MIT
+└── charts/                                 # Generated charts (and e.g. scan_results.csv)
+    ├── label_distribution.png
+    ├── length_analysis.png
+    ├── wordclouds.png
+    ├── confusion_matrix_model1.png
+    ├── top_words_model1.png
+    ├── cross_validation.png
+    ├── confusion_matrix_model2.png
+    ├── confusion_matrix_model3.png
     ├── model_comparison.png
-    └── error_analysis.png 
+    └── error_analysis.png
 ```
 
 ---
 
 ## 🚀 How to Run
 
-1. Open [`azerbaijani_sentiment_analysis.ipynb`](./azerbaijani_sentiment_analysis.ipynb) in [Google Colab](https://colab.research.google.com)
-2. Go to **Runtime → Change runtime type → T4 GPU** (required for Model 2)
-3. Run all cells top to bottom
-4. When prompted, upload `SentimentLabeledCommentsTwoDomainsMerged.xlsx`
-5. All charts are auto-generated and can be downloaded at the end
-
-> **Note:** The dataset file is not included in this repository. Download it from [evrenaykac/SentimentLabeledComments](https://github.com/evrenaykac/SentimentLabeledComments).
+1. Open [`azerbaijani_sentiment_analysis.ipynb`](./azerbaijani_sentiment_analysis.ipynb) in [Google Colab](https://colab.research.google.com).
+2. **Runtime → Change runtime type → T4 GPU** (needed for Models 2 and 3).
+3. Run all cells from top to bottom.
+4. When prompted, upload `SentimentLabeledCommentsTwoDomainsMerged.xlsx` (or, outside Colab, enter the file path when asked).
+5. Optional: after training, the notebook can save Model 1 (TF-IDF + LR) to Google Drive for use in `sentiment_scanner.ipynb`.
+6. Charts are written to `charts/` and can be downloaded from the last cell (in Colab).
 
 ---
 
 ## 📦 Dependencies
 
-```
-pandas
-numpy
-scikit-learn
-matplotlib
-seaborn
-wordcloud
-transformers
-torch
-openpyxl
-```
+Installed in the first cell of the notebook:
 
-All installed automatically in the first cell of the notebook.
+- pandas, numpy, openpyxl  
+- scikit-learn, matplotlib, seaborn, wordcloud  
+- transformers, torch  
+
+Optional (for scanner): requests, beautifulsoup4, langdetect.
 
 ---
 
-## 📈 Results Summary
+## 🔍 Key Findings
 
-| Model | Accuracy | F1-Score | Training Time | GPU Required |
-|---|---|---|---|---|
-| TF-IDF + Logistic Regression | **79.50%** | **79.60%** | < 10 sec | No |
-| Azerbaijani Transformer | 54.15% | 44.85% | ~3 min | Yes |
+1. **Simpler model often wins.** TF-IDF + Logistic Regression frequently outperforms the Azerbaijani transformer on this dataset, highlighting **domain mismatch** (formal vs informal text).
+2. **Short comments are harder.** Error rates tend to be higher for comments under ~30 characters.
+3. **Sarcasm and mixed sentiment** remain challenging for all models.
+4. **Azerbaijani NLP is under-resourced.** Few domain-adapted models exist; this project provides a reproducible pipeline and fair comparison.
+5. **Uncertainty and neutrals.** Low-confidence and (for Model 3) neutral predictions are reported separately for a more realistic view of performance.
 
 ---
 
 ## 🔮 Future Work
 
-- [ ] Fine-tune the transformer model directly on this dataset to overcome domain mismatch
-- [ ] Add a neutral class for 3-way classification (positive / neutral / negative)
-- [ ] Build a web scraping tool to run sentiment analysis on live Azerbaijani news comment sections
-- [ ] Collect domain-specific data (e.g. only e-commerce or only social media) to test domain effects
-- [ ] Explore Azerbaijani-specific preprocessing (stemming, stopword removal)
+Short list for improvements:
+
+- Fine-tune the transformer (or XLM-RoBERTa) on this dataset to reduce domain mismatch.
+- Add a dedicated neutral class or improve uncertainty calibration.
+- Merge the URL scanner into the main notebook; add Gradio/Streamlit for demos.
+- Expand Azerbaijani preprocessing (e.g. better stemming, transliteration).
 
 ---
 
@@ -142,5 +164,4 @@ All installed automatically in the first cell of the notebook.
 
 ## 📄 License
 
-This project is for educational purposes. The dataset is used under its original [MIT License](https://github.com/evrenaykac/SentimentLabeledComments/blob/main/LICENSE).
-
+Educational use. Dataset under its original [MIT License](https://github.com/evrenaykac/SentimentLabeledComments/blob/main/LICENSE).

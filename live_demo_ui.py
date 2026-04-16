@@ -1,6 +1,7 @@
 import argparse
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -171,66 +172,191 @@ def transformer_predict(
 class DemoModels:
     tfidf: TfidfVectorizer
     lr_model: LogisticRegression
-    localdoc_pipe: object
-    xlm_pipe: object
+    localdoc_pipe: Optional[object]
+    xlm_pipe: Optional[object]
+    localdoc_error: Optional[str] = None
+    xlm_error: Optional[str] = None
 
 
 def build_demo(models: DemoModels, startup_note: str) -> gr.Blocks:
+    # Best practice for Gradio reliability: minimize custom HTML/CSS layouting.
+    # Use native components that are responsive by construction to avoid overlap on different window sizes.
     def analyze(text: str, threshold: float):
-        text = (text or "").strip()
-        if not text:
-            return "Please enter Azerbaijani text.", "", "", ""
+        try:
+            text = (text or "").strip()
+            if not text:
+                empty_df = pd.DataFrame(
+                    columns=["model", "sentiment", "confidence", "latency_ms", "raw_label", "notes"]
+                )
+                return ("Please enter Azerbaijani text.", {}, empty_df, "", "")
 
-        m1 = model1_predict(text, models.tfidf, models.lr_model, threshold)
-        m2 = transformer_predict(text, models.localdoc_pipe, map_localdoc_label, threshold)
-        m3 = transformer_predict(text, models.xlm_pipe, map_xlm_label, threshold)
+            t0 = time.perf_counter()
+            m1 = model1_predict(text, models.tfidf, models.lr_model, threshold)
+            t1 = time.perf_counter()
 
-        summary = (
-            f"### Side-by-side model results\n"
-            f"- **Threshold:** `{threshold:.2f}`\n"
-            f"- **Input:** `{text}`\n\n"
-            f"| Model | Sentiment | Confidence |\n"
-            f"|---|---|---|\n"
-            f"| Model 1 (TF-IDF + LR) | **{m1['label']}** | {m1['confidence']:.2%} |\n"
-            f"| Model 2 (LocalDoc) | **{m2['label']}** | {m2['confidence']:.2%} |\n"
-            f"| Model 3 (XLM-R) | **{m3['label']}** | {m3['confidence']:.2%} |\n"
-        )
-        explanation = (
-            f"### Model 1 explanation (token contributions)\n"
-            f"Cleaned text: `{m1['cleaned_text']}`\n\n"
-            f"{m1['explanation']}"
-        )
-        details2 = f"Raw label: `{m2['raw_label']}`"
-        details3 = f"Raw label: `{m3['raw_label']}`"
-        return summary, explanation, details2, details3
+            m2_label = "unavailable"
+            m2_conf = float("nan")
+            m2_lat_ms = float("nan")
+            m2_raw = ""
+            m2_note = models.localdoc_error or "Not loaded."
+            if models.localdoc_pipe is not None:
+                t2s = time.perf_counter()
+                m2 = transformer_predict(text, models.localdoc_pipe, map_localdoc_label, threshold)
+                t2e = time.perf_counter()
+                m2_label = m2["label"]
+                m2_conf = float(m2["confidence"])
+                m2_lat_ms = (t2e - t2s) * 1000.0
+                m2_raw = str(m2["raw_label"])
+                m2_note = f"Latency: {m2_lat_ms:.0f} ms"
 
-    with gr.Blocks(title="SentimentAZ Live Demo") as demo:
-        gr.Markdown(
-            "# SentimentAZ Live Demo\n"
-            "Type Azerbaijani text to see side-by-side predictions, confidence, and explanation."
-        )
-        gr.Markdown(f"Startup status: {startup_note}")
-        with gr.Row():
-            text = gr.Textbox(
-                label="Input text",
-                lines=4,
-                placeholder="Məsələn: Bu tətbiq çox yaxşıdır, amma bəzən gec açılır.",
+            m3_label = "unavailable"
+            m3_conf = float("nan")
+            m3_lat_ms = float("nan")
+            m3_raw = ""
+            m3_note = models.xlm_error or "Not loaded."
+            if models.xlm_pipe is not None:
+                t3s = time.perf_counter()
+                m3 = transformer_predict(text, models.xlm_pipe, map_xlm_label, threshold)
+                t3e = time.perf_counter()
+                m3_label = m3["label"]
+                m3_conf = float(m3["confidence"])
+                m3_lat_ms = (t3e - t3s) * 1000.0
+                m3_raw = str(m3["raw_label"])
+                m3_note = f"Latency: {m3_lat_ms:.0f} ms"
+
+            rows = [
+                {
+                    "model": "Model 1 (TF‑IDF + LR)",
+                    "sentiment": m1["label"],
+                    "confidence": float(m1["confidence"]),
+                    "latency_ms": (t1 - t0) * 1000.0,
+                    "raw_label": "",
+                    "notes": "Token contribution explanation available below.",
+                },
+                {
+                    "model": "Model 2 (LocalDoc)",
+                    "sentiment": m2_label,
+                    "confidence": m2_conf,
+                    "latency_ms": m2_lat_ms,
+                    "raw_label": m2_raw,
+                    "notes": m2_note,
+                },
+                {
+                    "model": "Model 3 (XLM‑R)",
+                    "sentiment": m3_label,
+                    "confidence": m3_conf,
+                    "latency_ms": m3_lat_ms,
+                    "raw_label": m3_raw,
+                    "notes": m3_note,
+                },
+            ]
+            table_df = pd.DataFrame(
+                rows, columns=["model", "sentiment", "confidence", "latency_ms", "raw_label", "notes"]
             )
-            threshold = gr.Slider(
-                minimum=0.3,
-                maximum=0.95,
-                value=UNCERTAINTY_DEFAULT,
-                step=0.01,
-                label="I'm not sure threshold",
-            )
-        run = gr.Button("Analyze")
-        out_summary = gr.Markdown()
-        out_explanation = gr.Markdown()
-        with gr.Row():
-            out_m2 = gr.Markdown()
-            out_m3 = gr.Markdown()
 
-        run.click(analyze, inputs=[text, threshold], outputs=[out_summary, out_explanation, out_m2, out_m3])
+            viable = [
+                (r["model"], r["sentiment"], r["confidence"])
+                for r in rows
+                if r["sentiment"] != "unavailable" and isinstance(r["confidence"], (int, float))
+            ]
+            top = max(viable, key=lambda x: x[2]) if viable else ("N/A", "unavailable", 0.0)
+
+            summary = (
+                f"**Input:** `{text}`  \n"
+                f"**Top result (highest confidence):** {top[0]} → **{top[1]}** ({top[2]:.2%})  \n"
+                f"**I’m not sure threshold:** `{threshold:.2f}`"
+            )
+
+            label_out = {"positive": 0.0, "negative": 0.0, "uncertain": 0.0, "unavailable": 0.0}
+            label_out[m1["label"]] = float(m1["confidence"])
+
+            explanation = (
+                f"Cleaned text: `{m1['cleaned_text']}`\n\n"
+                f"{m1['explanation']}"
+            )
+
+            debug = (
+                "If you see `unavailable` for Model 2/3, it failed to load.\n"
+                "For LocalDoc, install tokenizer deps with: `python -m pip install sentencepiece tiktoken`.\n"
+                "You can run Model 1 only: `python live_demo_ui.py --no-transformers ...`"
+            )
+
+            return summary, label_out, table_df, explanation, debug
+        except Exception as e:
+            empty_df = pd.DataFrame(
+                columns=["model", "sentiment", "confidence", "latency_ms", "raw_label", "notes"]
+            )
+            return (
+                "Analysis failed. See Debug / notes.",
+                {},
+                empty_df,
+                "",
+                f"Exception: {type(e).__name__}: {e}",
+            )
+
+    # Uncodixfy: keep the UI calm and “normal” (no loud accent hues).
+    # Prefer a neutral theme over indigo/blue defaults.
+    # Use a theme with a visible primary button color.
+    with gr.Blocks(title="SentimentAZ Live Demo", theme=gr.themes.Soft(primary_hue="emerald")) as demo:
+        gr.Markdown("## SentimentAZ Live Demo")
+        gr.Markdown("Side-by-side sentiment predictions with confidence and abstention.")
+
+        with gr.Tabs():
+            with gr.Tab("Analyze"):
+                gr.Markdown(f"Startup status: {startup_note}")
+                with gr.Row():
+                    with gr.Column(scale=3):
+                        text = gr.Textbox(
+                            label="Text to analyze (Azerbaijani)",
+                            lines=5,
+                            placeholder="Məsələn: Bu tətbiq çox yaxşıdır, amma bəzən gec açılır.",
+                        )
+                        threshold = gr.Slider(
+                            minimum=0.3,
+                            maximum=0.95,
+                            value=UNCERTAINTY_DEFAULT,
+                            step=0.01,
+                            label="I’m not sure threshold",
+                            info="If confidence is below this, the model returns uncertain.",
+                        )
+                        run = gr.Button("Analyze", variant="primary")
+                        with gr.Accordion("Examples", open=True):
+                            examples = [
+                                "Bu tətbiq çox əladır, hər şey mükəmməl işləyir!",
+                                "Bu tətbiq dəhşətdir, heç nə işləmir.",
+                                "Yaxşıdır da… guya. (ironik)",
+                                "Superdi, amma support tam bərbaddır.",
+                            ]
+                            gr.Examples(examples=examples, inputs=[text])
+
+                    with gr.Column(scale=4):
+                        out_summary = gr.Markdown()
+                        out_label = gr.Label(label="Model 1 (TF‑IDF + LR) probabilities", num_top_classes=3)
+                        out_table = gr.Dataframe(
+                            headers=["model", "sentiment", "confidence", "latency_ms", "raw_label", "notes"],
+                            label="Side-by-side comparison",
+                            interactive=False,
+                        )
+                        with gr.Accordion("Explanation (Model 1)", open=True):
+                            out_explanation = gr.Markdown()
+                        with gr.Accordion("Debug / notes", open=False):
+                            out_debug = gr.Markdown()
+
+                run.click(
+                    analyze,
+                    inputs=[text, threshold],
+                    outputs=[out_summary, out_label, out_table, out_explanation, out_debug],
+                )
+
+            with gr.Tab("About"):
+                gr.Markdown(
+                    "### How to read this demo\n"
+                    "- **Confidence** is the model’s internal score for its top label.\n"
+                    "- The **I’m not sure threshold** controls abstention: higher = fewer wrong confident answers, but more `uncertain`.\n"
+                    "- The table shows **all models side-by-side** with optional raw labels.\n"
+                )
+    # Queue makes long-running CPU inference feel responsive.
+    demo.queue(default_concurrency_limit=1)
     return demo
 
 
@@ -246,6 +372,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=7860, type=int)
     parser.add_argument("--share", action="store_true", help="Enable Gradio public share link.")
+    parser.add_argument(
+        "--no-transformers",
+        action="store_true",
+        help="Run UI with Model 1 only (skip loading transformer models).",
+    )
     return parser
 
 
@@ -254,24 +385,43 @@ def main():
 
     tfidf, lr_model, note = load_or_train_lr(args.model_path, args.vectorizer_path, args.dataset)
 
-    localdoc_pipe = pipeline(
-        "text-classification",
-        model="LocalDoc/sentiment_analysis_azerbaijani",
-        device=-1,
-    )
-    xlm_pipe = pipeline(
-        "text-classification",
-        model="cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual",
-        device=-1,
-    )
+    localdoc_pipe = None
+    xlm_pipe = None
+    localdoc_error = None
+    xlm_error = None
+
+    if not args.no_transformers:
+        try:
+            localdoc_pipe = pipeline(
+                "text-classification",
+                model="LocalDoc/sentiment_analysis_azerbaijani",
+                device=-1,
+            )
+        except Exception as e:  # keep UI usable even when optional deps are missing
+            localdoc_error = (
+                "Tokenizer dependency missing. Install with: "
+                "`python -m pip install sentencepiece tiktoken` "
+                f"(details: {type(e).__name__}: {e})"
+            )
+
+        try:
+            xlm_pipe = pipeline(
+                "text-classification",
+                model="cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual",
+                device=-1,
+            )
+        except Exception as e:
+            xlm_error = f"Failed to load XLM-R pipeline ({type(e).__name__}: {e})"
     demo = build_demo(
         DemoModels(
             tfidf=tfidf,
             lr_model=lr_model,
             localdoc_pipe=localdoc_pipe,
             xlm_pipe=xlm_pipe,
+            localdoc_error=localdoc_error,
+            xlm_error=xlm_error,
         ),
-        startup_note=note + " Transformers loaded.",
+        startup_note=note + (" Transformers loaded." if not args.no_transformers else " Transformers disabled."),
     )
     demo.launch(server_name=args.host, server_port=args.port, share=args.share)
 

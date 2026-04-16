@@ -26,6 +26,7 @@ SentimentAZ is a machine learning project for binary sentiment classification on
 3. **Model 3:** `cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual` (transformer inference)
 
 Notes:
+
 - Models 2 and 3 can output neutral/low-confidence results that are treated as uncertain for safer usage.
 - Model comparison is done on the full test set, with neutral handling reported explicitly.
 
@@ -84,9 +85,11 @@ python live_demo_ui.py --dataset "C:\path\to\SentimentLabeledCommentsTwoDomainsM
 ```
 
 Notes:
+
 - If `models/lr_model.joblib` and `models/tfidf_vectorizer.joblib` exist, Model 1 loads from disk.
 - If they do not exist, the script trains Model 1 from `--dataset` and saves those artifacts.
 - The app shows side-by-side results for all 3 models, confidence scores, an "I'm not sure" threshold, and token-level explanation for Model 1.
+- You can run the UI with Model 1 only using `--no-transformers`.
 
 ## Dependencies
 

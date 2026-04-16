@@ -15,8 +15,8 @@ Given a comment in Azerbaijani, the models predict whether it expresses **positi
 **Example:**
 | Comment | Prediction |
 |---|---|
-| *"Bu tətbiq çox əladır, hər şey mükəmməl işləyir!"* | ✅ Positive |
-| *"Bu tətbiq dəhşətdir, heç nə işləmir."* | ❌ Negative |
+| _"Bu tətbiq çox əladır, hər şey mükəmməl işləyir!"_ | ✅ Positive |
+| _"Bu tətbiq dəhşətdir, heç nə işləmir."_ | ❌ Negative |
 
 ---
 
@@ -36,7 +36,7 @@ Given a comment in Azerbaijani, the models predict whether it expresses **positi
 
 - **Text cleaning:** Remove URLs, punctuation, emojis, numbers; lowercase; normalize whitespace.
 - **Azerbaijani suffix stripping:** Light stemming via regex (stems ≥3 chars) for suffixes like `-lar`, `-lər`, `-dan`, `-dən`, `-dır`, `-dir`, `-nın`, `-nin`, `-ın`, `-in`, `-da`, `-də`.
-- **Azerbaijani stopwords:** ~65 common words (conjunctions, pronouns, etc.) passed to TF-IDF. Negation words like *deyil*, *yox*, *xeyr* are **not** removed so sentiment is preserved.
+- **Azerbaijani stopwords:** ~65 common words (conjunctions, pronouns, etc.) passed to TF-IDF. Negation words like _deyil_, _yox_, _xeyr_ are **not** removed so sentiment is preserved.
 - **Filtering:** Comments with ≤3 characters after cleaning are dropped.
 
 ---
@@ -46,6 +46,7 @@ Given a comment in Azerbaijani, the models predict whether it expresses **positi
 We train or load **three** models and compare them on the **full test set**.
 
 ### Model 1 — TF-IDF + Logistic Regression (Baseline)
+
 Classical NLP pipeline: TF-IDF vectorization (20k features, unigrams + bigrams, min_df=2, Azerbaijani stopwords) → Logistic Regression (balanced class weights, max_iter=1000).
 
 - **Accuracy / F1:** Reported per run; typically ~79–80% on test set.
@@ -54,6 +55,7 @@ Classical NLP pipeline: TF-IDF vectorization (20k features, unigrams + bigrams, 
 - **Interpretable:** Top positive/negative words and confusion matrix are shown.
 
 ### Model 2 — Azerbaijani Transformer (`LocalDoc/sentiment_analysis_azerbaijani`)
+
 Pre-trained transformer fine-tuned for Azerbaijani sentiment, via HuggingFace `text-classification` pipeline (max_length=512, truncation=True).
 
 - **Accuracy / F1:** Varies; often lower than Model 1 due to **domain mismatch** (formal pre-training vs informal comments).
@@ -61,6 +63,7 @@ Pre-trained transformer fine-tuned for Azerbaijani sentiment, via HuggingFace `t
 - **Runtime:** GPU (e.g. T4) recommended; ~5–10 min for full test set.
 
 ### Model 3 — XLM-RoBERTa Multilingual (`cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual`)
+
 Multilingual sentiment model (Positive / Negative / Neutral). Used for binary comparison by **excluding** neutral predictions from accuracy (neutral count reported separately).
 
 - **Accuracy / F1:** On non-neutral test samples only.
@@ -94,7 +97,7 @@ Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are la
 
 ```
 ├── azerbaijani_sentiment_analysis.ipynb            # Main Colab notebook (run this)
-├── SentimentLabeledCommentsTwoDomainsMerged.xlsx    # Dataset (~55k labeled comments)
+├── requirements.txt                                 # Python dependencies with versions
 ├── README.md                                        # This file
 ├── LICENSE                                          # MIT
 ├── .gitignore                                       # Ignores generated outputs
@@ -134,9 +137,9 @@ Uncertainty: predictions with confidence below 0.6 (and Model 3 neutrals) are la
 
 Installed in the first cell of the notebook:
 
-- pandas, numpy, openpyxl  
-- scikit-learn, matplotlib, seaborn, wordcloud  
-- transformers, torch  
+- pandas, numpy, openpyxl
+- scikit-learn, matplotlib, seaborn, wordcloud
+- transformers, torch
 - requests, beautifulsoup4 (URL scanner)
 - gradio (interactive demo)
 

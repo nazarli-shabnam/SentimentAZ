@@ -16,4 +16,4 @@ __pycache__/
 *.pyc
 
 # Internal docs (not for commit)
-
+.env

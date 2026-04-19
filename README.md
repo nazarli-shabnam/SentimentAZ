@@ -60,8 +60,10 @@ This repository is designed to run in Colab when local RAM is limited.
 ```text
 .
 |-- azerbaijani_sentiment_analysis.ipynb
+|-- live_demo_ui.py
 |-- README.md
-|-- requirements.txt
+|-- pyproject.toml
+|-- uv.lock
 |-- .gitignore
 |-- LICENSE
 `-- charts/ (generated outputs, ignored by git)
@@ -72,17 +74,23 @@ This repository is designed to run in Colab when local RAM is limited.
 1. Open `azerbaijani_sentiment_analysis.ipynb` in Google Colab.
 2. (Recommended) Set runtime to GPU (`T4` or equivalent).
 3. Run cells from top to bottom.
-4. Upload the dataset Excel file when prompted.
+4. Upload the dataset CSV file when prompted (`SentimentLabeledCommentsTwoDomainsMerged.csv` — produced from the upstream `.xlsx` via `python convert_to_csv.py`).
 5. Optionally save Model 1 artifacts (`joblib`) to Drive/local path.
 6. Export charts/report from `charts/`.
 
 ### Run the live demo UI
 
-The repository now includes a standalone local UI:
+The repository now includes a standalone local UI. Dependencies are managed with [uv](https://docs.astral.sh/uv/):
 
 ```powershell
-python live_demo_ui.py --dataset "C:\path\to\SentimentLabeledCommentsTwoDomainsMerged.xlsx"
+# One-time: create .venv and install locked deps from pyproject.toml + uv.lock
+uv sync
+
+# Launch the demo
+uv run live_demo_ui.py --dataset "C:\path\to\SentimentLabeledCommentsTwoDomainsMerged.csv"
 ```
+
+`uv run` automatically uses the project's `.venv`, so you don't need to activate it manually.
 
 Notes:
 
@@ -93,13 +101,15 @@ Notes:
 
 ## Dependencies
 
-Pinned in `requirements.txt`:
+Declared in `pyproject.toml` and fully pinned in `uv.lock`:
 
 - `pandas`, `numpy`, `scikit-learn`, `scipy`
 - `matplotlib`, `seaborn`, `wordcloud`
-- `transformers`, `torch`
+- `transformers`, `torch`, `sentencepiece`, `tiktoken`
 - `requests`, `beautifulsoup4`
 - `openpyxl`, `gradio`, `joblib`
+
+To add a dependency: `uv add <package>`. To upgrade and re-lock: `uv lock --upgrade`.
 
 ## Current Status
 

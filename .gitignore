@@ -1,6 +1,10 @@
 # Generated charts and outputs
 charts/
 .agents/
+.claude/
+CLAUDE.md
+venv/
+.venv/
 # Saved models
 models/
 *.joblib

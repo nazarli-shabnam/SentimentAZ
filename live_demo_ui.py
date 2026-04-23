@@ -43,7 +43,7 @@ def clean_text(text: str) -> str:
 def load_dataset(dataset_path: str) -> pd.DataFrame:
     if not os.path.exists(dataset_path):
         raise FileNotFoundError(f"Dataset not found: {dataset_path}")
-    df = pd.read_excel(dataset_path, header=None, names=["comment", "label"])
+    df = pd.read_csv(dataset_path)
     df["clean_comment"] = df["comment"].apply(clean_text)
     df = df[df["clean_comment"].str.len() > 3].reset_index(drop=True)
     return df
@@ -179,8 +179,6 @@ class DemoModels:
 
 
 def build_demo(models: DemoModels, startup_note: str) -> gr.Blocks:
-    # Best practice for Gradio reliability: minimize custom HTML/CSS layouting.
-    # Use native components that are responsive by construction to avoid overlap on different window sizes.
     def analyze(text: str, threshold: float):
         try:
             text = (text or "").strip()
@@ -294,9 +292,6 @@ def build_demo(models: DemoModels, startup_note: str) -> gr.Blocks:
                 f"Exception: {type(e).__name__}: {e}",
             )
 
-    # Uncodixfy: keep the UI calm and “normal” (no loud accent hues).
-    # Prefer a neutral theme over indigo/blue defaults.
-    # Use a theme with a visible primary button color.
     with gr.Blocks(title="SentimentAZ Live Demo", theme=gr.themes.Soft(primary_hue="emerald")) as demo:
         gr.Markdown("## SentimentAZ Live Demo")
         gr.Markdown("Side-by-side sentiment predictions with confidence and abstention.")
@@ -355,7 +350,6 @@ def build_demo(models: DemoModels, startup_note: str) -> gr.Blocks:
                     "- The **I’m not sure threshold** controls abstention: higher = fewer wrong confident answers, but more `uncertain`.\n"
                     "- The table shows **all models side-by-side** with optional raw labels.\n"
                 )
-    # Queue makes long-running CPU inference feel responsive.
     demo.queue(default_concurrency_limit=1)
     return demo
 
@@ -365,7 +359,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dataset",
         default=None,
-        help="Path to dataset Excel file. Used only if local Model 1 artifacts are missing.",
+        help="Path to dataset CSV file. Used only if local Model 1 artifacts are missing.",
     )
     parser.add_argument("--model-path", default="models/lr_model.joblib")
     parser.add_argument("--vectorizer-path", default="models/tfidf_vectorizer.joblib")
@@ -397,7 +391,7 @@ def main():
                 model="LocalDoc/sentiment_analysis_azerbaijani",
                 device=-1,
             )
-        except Exception as e:  # keep UI usable even when optional deps are missing
+        except Exception as e:
             localdoc_error = (
                 "Tokenizer dependency missing. Install with: "
                 "`python -m pip install sentencepiece tiktoken` "
